@@ -23,7 +23,31 @@ async function same(a, b) {
   return d === 0;
 }
 
-async function handleLog(request, env) {
+// Optional: email a summary of each stock check via Resend. Does nothing unless
+// the secrets RESEND_API_KEY and EMAIL_TO are set. Never blocks saving the count.
+async function emailStock(env, b, ts, prev) {
+  try {
+    const when = new Date(ts).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" });
+    const lines = Object.entries(b.items).map(([p, q]) => {
+      const was = prev[p];
+      const diff = was === undefined ? "" : ` (${q - was >= 0 ? "+" : ""}${q - was} since last count)`;
+      return `${p}: ${q}${diff}`;
+    });
+    const text = `Stock check at ${when}\nLogged by: ${b.who || "unknown"}\n\n${lines.join("\n")}` + (b.note ? `\n\nNote: ${b.note}` : "");
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM || "Stock Counter <onboarding@resend.dev>",
+        to: env.EMAIL_TO.split(",").map(x => x.trim()).filter(Boolean),
+        subject: `Stock check ${when}`,
+        text,
+      }),
+    });
+  } catch {}
+}
+
+async function handleLog(request, env, ctx) {
   await env.DB.prepare(SCHEMA).run(); // creates the table on first use
 
   if (request.method === "GET") {
@@ -42,6 +66,12 @@ async function handleLog(request, env) {
       return json({ error: "Bad request" }, 400);
     }
     const ts = Date.now();
+    const wantEmail = b.type === "stock" && env.RESEND_API_KEY && env.EMAIL_TO;
+    const prev = {};
+    if (wantEmail) {
+      const r = await env.DB.prepare("SELECT product, qty FROM logs WHERE type='stock' AND ts=(SELECT MAX(ts) FROM logs WHERE type='stock')").all();
+      for (const x of r.results || []) prev[x.product] = x.qty;
+    }
     const stmt = env.DB.prepare("INSERT INTO logs (ts, type, slot, who, product, qty, note) VALUES (?,?,?,?,?,?,?)");
     const rows = Object.entries(b.items)
       .filter(([, q]) => q !== "" && q !== null && Number.isFinite(+q) && +q >= 0)
@@ -50,6 +80,11 @@ async function handleLog(request, env) {
                   p.slice(0, 80), Math.round(+q), String(b.note || "").slice(0, 200)));
     if (!rows.length) return json({ error: "Nothing to save" }, 400);
     await env.DB.batch(rows);
+    if (wantEmail) {
+      const items = {};
+      for (const [p, q] of Object.entries(b.items)) if (q !== "" && q !== null && Number.isFinite(+q) && +q >= 0) items[p] = Math.round(+q);
+      ctx.waitUntil(emailStock(env, { ...b, items }, ts, prev));
+    }
     return json({ ok: true });
   }
 
@@ -57,7 +92,7 @@ async function handleLog(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (!env.TEAM_PASSWORD) {
       return new Response("Not set up yet: add the TEAM_PASSWORD secret in Cloudflare.", { status: 500 });
     }
@@ -75,7 +110,7 @@ export default {
         headers: { "WWW-Authenticate": 'Basic realm="Sampling Tracker", charset="UTF-8"', "cache-control": "no-store" },
       });
     }
-    if (new URL(request.url).pathname === "/api/log") return handleLog(request, env);
+    if (new URL(request.url).pathname === "/api/log") return handleLog(request, env, ctx);
     return env.ASSETS.fetch(request);
   },
 };

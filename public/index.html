@@ -6,12 +6,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sampling Tracker</title>
 <style>
-:root{--bg:#f4f5f9;--card:#fff;--ink:#12123a;--mute:#6a6d85;--brand:#05054b;--on:#fff;--ok:#16794a;--okbg:#dff5e8;--bad:#b3261e;--badbg:#fde4e2;--warn:#8a5a00;--warnbg:#fff0cc;--line:#dfe2ec}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1020;--card:#1a1d33;--ink:#eef0fa;--mute:#9a9db8;--brand:#7b88ff;--on:#0e1020;--ok:#5fd09a;--okbg:#17352a;--bad:#ff8a80;--badbg:#3d1d1d;--warn:#ffcf70;--warnbg:#3b2f10;--line:#2b2f4d}}
+:root{--bg:#f4f5f9;--card:#fff;--ink:#12123a;--mute:#6a6d85;--brand:#5b2d91;--on:#fff;--ok:#16794a;--okbg:#dff5e8;--bad:#b3261e;--badbg:#fde4e2;--warn:#8a5a00;--warnbg:#fff0cc;--line:#dfe2ec}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1020;--card:#1a1d33;--ink:#eef0fa;--mute:#9a9db8;--brand:#a98bff;--on:#0e1020;--ok:#5fd09a;--okbg:#17352a;--bad:#ff8a80;--badbg:#3d1d1d;--warn:#ffcf70;--warnbg:#3b2f10;--line:#2b2f4d}}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.4 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:48px}
-header{background:var(--brand);color:var(--on);padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
-header b{font-size:18px}header span{font-size:13px;opacity:.85}
+header{background:#fff;color:#12123a;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:4px solid var(--brand)}
+header img{height:34px;width:auto;display:block}
+header .hr{text-align:right;line-height:1.25}
+header .hr b{font-size:16px;display:block}header .hr span{font-size:13px;color:#6a6d85}
+.fb{font-weight:800;font-size:18px}
 nav{display:flex;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line)}
 nav button{flex:1;padding:14px 4px;border:0;background:none;color:var(--mute);font:600 15px inherit;font-family:inherit;border-bottom:3px solid transparent}
 nav button.on{color:var(--ink);border-color:var(--brand)}
@@ -42,23 +45,27 @@ h3{margin:0 0 6px;font-size:15px;color:var(--mute)}
 <body>
 
 <div id="login">
+  <img class="logo" alt="Good Life" style="height:44px;width:auto;align-self:flex-start;margin-bottom:8px"><b class="fb" style="display:none">Good Life</b>
   <h1>Who's logging?</h1>
   <input id="nm" type="text" placeholder="Your first name" autocomplete="given-name">
   <div class="msg" id="lm"></div>
   <button class="go" id="lg">Continue</button>
 </div>
 
-<header><b id="ev"></b><span id="who"></span></header>
+<header>
+  <img class="logo" alt="Good Life"><b class="fb" style="display:none">Good Life</b>
+  <div class="hr"><b id="ev"></b><span id="who"></span></div>
+</header>
 <nav>
-  <button data-t="status" class="on">Status</button>
-  <button data-t="stock">Stock check</button>
-  <button data-t="given">Handed out</button>
+  <button data-t="stock" class="on">Stock check</button>
+  <button data-t="status">Status</button>
 </nav>
 <main id="app"></main>
 
 <script>
 // ====== EDIT THIS ======
 const EVENT_NAME = "Boots Activation";
+const LOGO_URL = "https://static.wixstatic.com/media/7894bc_9c448994ad3a46628ded8d8b6119e72d~mv2.png/v1/fill/w_203,h_67,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/logo-cmyk.png";
 const CHECK_EVERY_HOURS = 2;   // how often the team leader counts stock
 const VAN_LEAD_HOURS = 2;      // flag "van run needed" if stock will run out within this many hours
 const PRODUCTS = [             // low = also flag when the count is at or below this number
@@ -80,8 +87,12 @@ const store = {
 const hhmm = ts => new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dur = h => h < 1 ? Math.max(1, Math.round(h * 60)) + " min" : h.toFixed(1) + " hrs";
 
-let S = { name: store.get("name"), tab: "status", logs: [], G: {} };
+let S = { name: store.get("name"), tab: "stock", logs: [] };
 $("#ev").textContent = EVENT_NAME;
+document.querySelectorAll(".logo").forEach(i => {
+  i.onerror = () => { i.style.display = "none"; i.nextElementSibling.style.display = "block"; };
+  i.src = LOGO_URL;
+});
 
 async function api(method, body) {
   const r = await fetch("/api/log", {
@@ -145,7 +156,7 @@ function calc() {
 
 function render() {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.t === S.tab));
-  ({ status: viewStatus, stock: viewStock, given: viewGiven })[S.tab]();
+  ({ status: viewStatus, stock: viewStock })[S.tab]();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); });
 
@@ -164,11 +175,11 @@ function viewStatus() {
       : `<div class="card"><small style="color:var(--mute)">Last count ${hhmm(lastCheck)}. Next due ${hhmm(due)}.</small></div>`;
   }
   const rows = items.map(i => {
-    if (!i.counted) return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${i.today} handed out today</small></div><div class="big">–</div></div>`;
+    if (!i.counted) return `<div class="row"><div><b>${esc(i.p.name)}</b><small>No count yet</small></div><div class="big">–</div></div>`;
     const runs = i.rate === null ? "Need another count to estimate"
       : i.rate <= 0 ? "No movement"
       : `Using ~${Math.round(i.rate)}/hr · runs out in ~${dur(i.left)} (around ${hhmm(now + i.left * H)})`;
-    return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${runs}</small><small>Counted ${i.counted.qty} at ${hhmm(i.counted.ts)} · ${i.today} logged today</small></div>
+    return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${runs}</small><small>Counted ${i.counted.qty} at ${hhmm(i.counted.ts)}</small></div>
       <div style="text-align:right"><div class="big">${i.est}</div><span class="chip ${i.flag ? "bad" : "ok"}">${i.flag ? "Restock" : "OK"}</span></div></div>`;
   }).join("");
   const groups = [], seen = {};
@@ -177,8 +188,8 @@ function viewStatus() {
     if (!seen[k]) { seen[k] = { ts: l.ts, type: l.type, who: l.who, items: [] }; groups.push(seen[k]); }
     seen[k].items.push(l);
   }
-  const recent = groups.slice(0, 8).map(g => `<div class="row"><div><b>${g.type === "stock" ? "Stock check" : "Handed out"}</b>
-    <small>${g.type === "given" ? g.items.map(i => i.qty + " × " + esc(i.product)).join(", ") : g.items.map(i => i.qty + " " + esc(i.product)).join(", ")}</small></div>
+  const recent = groups.slice(0, 8).map(g => `<div class="row"><div><b>Stock check</b>
+    <small>${g.items.map(i => i.qty + " " + esc(i.product)).join(", ")}</small></div>
     <small style="text-align:right">${hhmm(g.ts)}<br>${esc(g.who || "")}</small></div>`).join("") || `<small>Nothing logged yet.</small>`;
   $("#app").innerHTML = `${banners}
     <div class="card"><h3>Stock now (estimated)</h3>${rows}</div>
@@ -205,24 +216,6 @@ function viewStock() {
     });
     if (missing) { $("#err").textContent = "Enter a count for every product (0 if none left)."; return; }
     await submit({ type: "stock", items, note: $("#note").value });
-  };
-}
-
-function viewGiven() {
-  const rows = PRODUCTS.map((p, i) => `<div class="row"><b>${esc(p.name)}</b>
-    <div class="step"><button data-i="${i}" data-d="-1">−</button><output id="o${i}">${S.G[p.name] || 0}</output><button data-i="${i}" data-d="1">+</button></div></div>`).join("");
-  $("#app").innerHTML = `<div class="card"><h3>How many did you just hand out?</h3>${rows}</div>
-    <div class="msg" id="err"></div>
-    <button class="go" id="save">Save handed out</button>`;
-  document.querySelectorAll(".step button").forEach(b => b.onclick = () => {
-    const p = PRODUCTS[b.dataset.i].name;
-    S.G[p] = Math.max(0, (S.G[p] || 0) + +b.dataset.d);
-    $("#o" + b.dataset.i).textContent = S.G[p];
-  });
-  $("#save").onclick = async () => {
-    const items = Object.fromEntries(Object.entries(S.G).filter(([, q]) => q > 0));
-    if (!Object.keys(items).length) { $("#err").textContent = "Tap + to add what you handed out."; return; }
-    if (await submit({ type: "given", items })) S.G = {};
   };
 }
 
