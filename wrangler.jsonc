@@ -1,0 +1,17 @@
+{
+  "name": "sampling-tracker",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-05-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sampling",
+      "database_id": "a8eec77a-b476-4065-99c8-23f46a811771"
+    }
+  ]
+}
