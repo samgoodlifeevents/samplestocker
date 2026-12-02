@@ -77,7 +77,7 @@ async function handleLog(request, env, ctx) {
       .filter(([, q]) => q !== "" && q !== null && Number.isFinite(+q) && +q >= 0)
       .map(([p, q]) =>
         stmt.bind(ts, b.type, String(b.slot || "").slice(0, 20), String(b.who || "").slice(0, 40),
-                  p.slice(0, 80), Math.round(+q), String(b.note || "").slice(0, 200)));
+                  p.slice(0, 120), Math.round(+q), String(b.note || "").slice(0, 200)));
     if (!rows.length) return json({ error: "Nothing to save" }, 400);
     await env.DB.batch(rows);
     if (wantEmail) {
