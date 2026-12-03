@@ -33,14 +33,15 @@ async function emailStock(env, b, ts, prev) {
       const diff = was === undefined ? "" : ` (${q - was >= 0 ? "+" : ""}${q - was} since last count)`;
       return `${p}: ${q}${diff}`;
     });
-    const text = `Stock check at ${when}\nLogged by: ${b.who || "unknown"}\n\n${lines.join("\n")}` + (b.note ? `\n\nNote: ${b.note}` : "");
+    const label = b.slot ? `${b.slot} count` : "Stock check";
+    const text = `${label} at ${when}\nLogged by: ${b.who || "unknown"}\n\n${lines.join("\n")}` + (b.note ? `\n\nNote: ${b.note}` : "");
     await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({
         from: env.EMAIL_FROM || "Stock Counter <onboarding@resend.dev>",
         to: env.EMAIL_TO.split(",").map(x => x.trim()).filter(Boolean),
-        subject: `Stock check ${when}`,
+        subject: `${label} ${when}`,
         text,
       }),
     });
