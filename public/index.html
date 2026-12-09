@@ -51,6 +51,8 @@ summary>span:first-of-type{flex:1}
 .cnt{font-size:13px;font-weight:600;color:var(--mute)}.cnt.bad{color:var(--bad)}
 details .row{padding-left:4px}
 h3+.segs{margin-top:4px}
+.segs.wrap{flex-wrap:wrap}.segs.wrap .seg{flex:1 1 40%}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:4px;background:var(--bg);border:1px solid var(--line);color:var(--mute)}
 #login{position:fixed;inset:0;background:var(--bg);padding:24px;display:none;flex-direction:column;gap:12px;justify-content:center;z-index:9}
 #login h1{margin:0 0 4px;font-size:24px}
 </style>
@@ -80,141 +82,152 @@ h3+.segs{margin-top:4px}
 const EVENT_NAME = "Boots Gift Stop";
 const LOGO_URL = "https://static.wixstatic.com/media/7894bc_9c448994ad3a46628ded8d8b6119e72d~mv2.png/v1/fill/w_203,h_67,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/logo-cmyk.png";
 const COUNTS = [               // the 3 stock counts each day, and the time each one is due by (24h clock)
-  { slot: "Opening", due: "10:30" },
+  { slot: "Opening", due: "10:00" },
   { slot: "Midday", due: "14:00" },
-  { slot: "Closing", due: "18:30" },
+  { slot: "Closing", due: "18:00" },
 ];
 const OVERDUE_MINS = 60;       // show "overdue" this long after a count's due time
 const CATS = ["Skincare", "Makeup", "Fragrance", "Hair", "Bath & body", "Wellness", "Vouchers & extras"];
 const VAN_LEAD_HOURS = 2;      // flag "van run needed" if stock will run out within this many hours
-const GROUPS = ["Spin to Win", "Test & Play"]; // sections on the Stock check tab, counted and saved separately
-// From "Boots Gift Stop – Stock Check.xlsx". expected = units expected; low = flag at or below (20% of expected).
-// Keep each id unique: counts are saved under "id name", so changing an id or name starts a fresh history.
+const AREAS = { SW: "Spin to Win", TP: "Test & Play", BOTH: "Spin to Win + Test & Play", EX: "Extra stock" };
+const RECEIVED_LABEL = "stock check 9 Dec"; // where the "received" numbers came from
+// From "Boots Global Christmas Activation Tracker" (finalised stock check).
+// area: SW / TP / BOTH (one combined count) / EX (extra stock not in the plan)
+// planned = units planned; received = units counted in (null = not counted yet); low = flag at or below (20%)
+// Counts are saved under "id name", so changing an id or name starts a fresh history.
 const PRODUCTS = [
-  { id: "S001", group: "Spin to Win", cat: "Wellness", name: "Absolute Collagen – Samples", expected: 600, low: 120 },
-  { id: "S002", group: "Spin to Win", cat: "Skincare", name: "Anua – Mini PDRN Cream", expected: 300, low: 60 },
-  { id: "S003", group: "Spin to Win", cat: "Skincare", name: "Anua – PDRN Lip Serum (decanted from 150 duos)", expected: 300, low: 60 },
-  { id: "S004", group: "Spin to Win", cat: "Fragrance", name: "Balmain – Fragrance samples", expected: 600, low: 120 },
-  { id: "S005", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Aqua Sun 10ml mini", expected: 100, low: 20 },
-  { id: "S006", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Ginseng Essence Water 150ml", expected: 100, low: 20 },
-  { id: "S007", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Relief Sun (sample, size not stated)", expected: 100, low: 20 },
-  { id: "S008", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Relief Sun 10ml mini", expected: 100, low: 20 },
-  { id: "S009", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Revive Eye Serum mini", expected: 100, low: 20 },
-  { id: "S010", group: "Spin to Win", cat: "Skincare", name: "Beauty of Joseon – Revive Serum Ginseng + Snail Mucin 30ml", expected: 100, low: 20 },
-  { id: "S011", group: "Spin to Win", cat: "Makeup", name: "Benefit – Benetint (size not stated)", expected: 400, low: 80 },
-  { id: "S012", group: "Spin to Win", cat: "Skincare", name: "Biodance – PDRN mask single (split from 150 x 4-packs)", expected: 600, low: 120 },
-  { id: "S013", group: "Spin to Win", cat: "Skincare", name: "Bioderma – Sensibio Foaming Gel 100ml", expected: 300, low: 60 },
-  { id: "S014", group: "Spin to Win", cat: "Skincare", name: "Bioderma – Sensibio H2O Micellar 100ml", expected: 300, low: 60 },
-  { id: "S015", group: "Spin to Win", cat: "Vouchers & extras", name: "Boots Advantage Card – Discount vouchers", expected: 2000, low: 400 },
-  { id: "S016", group: "Spin to Win", cat: "Wellness", name: "Boots own brand – wellness – Habi Seoul Glow Collagen Jelly", expected: 600, low: 120 },
-  { id: "S017", group: "Spin to Win", cat: "Wellness", name: "Boots own brand – wellness – Wellthy Skin Glow Creatine & Collagen 30 sachets", expected: 600, low: 120 },
-  { id: "S018", group: "Spin to Win", cat: "Skincare", name: "Byoma – Foamy Rice Cleanser 10ml mini", expected: 300, low: 60 },
-  { id: "S019", group: "Spin to Win", cat: "Skincare", name: "Byoma – Milky Moisture Cleanser 2ml sachet", expected: 300, low: 60 },
-  { id: "S020", group: "Spin to Win", cat: "Hair", name: "Color Wow – Money Masque 50ml", expected: null, low: 0 },
-  { id: "S021", group: "Spin to Win", cat: "Bath & body", name: "Daise – Full-size Daise SKU (not specified)", expected: 300, low: 60 },
-  { id: "S022", group: "Spin to Win", cat: "Bath & body", name: "Daise – Mini Mist", expected: 300, low: 60 },
-  { id: "S023", group: "Spin to Win", cat: "Fragrance", name: "Estee Lauder – Fragrance samples", expected: 600, low: 120 },
-  { id: "S024", group: "Spin to Win", cat: "Makeup", name: "Flower Knows – TBC", expected: null, low: 0 },
-  { id: "S025", group: "Spin to Win", cat: "Makeup", name: "Huda Beauty – Easy Bake Cherry Blossom deluxe sample", expected: 300, low: 60 },
-  { id: "S026", group: "Spin to Win", cat: "Fragrance", name: "Huda Beauty – Easy Bake Intense EDP 1.5ml", expected: 300, low: 60 },
-  { id: "S027", group: "Spin to Win", cat: "Wellness", name: "Humantra – Electrolyte sachets, mixed flavours", expected: 600, low: 120 },
-  { id: "S028", group: "Spin to Win", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow 1.5ml vials", expected: 300, low: 60 },
-  { id: "S029", group: "Spin to Win", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow 5ml", expected: 300, low: 60 },
-  { id: "S030", group: "Spin to Win", cat: "Fragrance", name: "Kayali – Yum Vanilla Cupcake samples (listed twice, 300 each)", expected: 600, low: 120 },
-  { id: "S031", group: "Spin to Win", cat: "Hair", name: "Kerastase – All Soft Shampoo 75ml", expected: null, low: 0 },
-  { id: "S032", group: "Spin to Win", cat: "Bath & body", name: "Knock – Samples ('600 sa' – cut off)", expected: 600, low: 120 },
-  { id: "S033", group: "Spin to Win", cat: "Skincare", name: "Liz Earle – Eyebright 50ml", expected: 600, low: 120 },
-  { id: "S034", group: "Spin to Win", cat: "Skincare", name: "Medicube – Kojic Acid Gel single mask (mini)", expected: 300, low: 60 },
-  { id: "S035", group: "Spin to Win", cat: "Skincare", name: "Medicube – Zero Pore Pad 2pc sachet", expected: 300, low: 60 },
-  { id: "S036", group: "Spin to Win", cat: "Makeup", name: "NARS – Mini Laguna bronzer", expected: 200, low: 40 },
-  { id: "S037", group: "Spin to Win", cat: "Skincare", name: "No7 – Good Intent Dream Drench Wrapping Mask 70ml", expected: 600, low: 120 },
-  { id: "S038", group: "Spin to Win", cat: "Makeup", name: "Real Techniques – Sponges", expected: 300, low: 60 },
-  { id: "S039", group: "Spin to Win", cat: "Bath & body", name: "Rehab – Body Milk sachet", expected: 300, low: 60 },
-  { id: "S040", group: "Spin to Win", cat: "Bath & body", name: "Rehab – Mini Sleep Body Oil", expected: 300, low: 60 },
-  { id: "S041", group: "Spin to Win", cat: "Bath & body", name: "Soap & Glory – Original Pink foam", expected: 300, low: 60 },
-  { id: "S042", group: "Spin to Win", cat: "Fragrance", name: "Squishmallows – 1.5ml fragrance", expected: 300, low: 60 },
-  { id: "S043", group: "Spin to Win", cat: "Hair", name: "Tangle Teezer – MUD Salmon Pink & Apricot", expected: 300, low: 60 },
-  { id: "T001", group: "Test & Play", cat: "Hair", name: "Absolute Collagen – Renew & Rebuild Collagen Hair Set", expected: 8, low: 1 },
-  { id: "T002", group: "Test & Play", cat: "Skincare", name: "Anua – PDRN Lip Serum Duo", expected: 8, low: 1 },
-  { id: "T003", group: "Test & Play", cat: "Fragrance", name: "Balmain – Destin de Balmain", expected: 8, low: 1 },
-  { id: "T004", group: "Test & Play", cat: "Skincare", name: "Beauty of Joseon – Ginseng Cleansing Oil", expected: 8, low: 1 },
-  { id: "T005", group: "Test & Play", cat: "Skincare", name: "Beauty of Joseon – Ginseng Essence Water 150ml", expected: 8, low: 1 },
-  { id: "T006", group: "Test & Play", cat: "Skincare", name: "Beauty of Joseon – Revive Eye Serum", expected: 8, low: 1 },
-  { id: "T007", group: "Test & Play", cat: "Skincare", name: "Beauty of Joseon – Revive Firming Moisturiser 60ml", expected: 8, low: 1 },
-  { id: "T008", group: "Test & Play", cat: "Skincare", name: "Beauty of Joseon – Revive Serum Ginseng + Snail Mucin 30ml", expected: 8, low: 1 },
-  { id: "T009", group: "Test & Play", cat: "Makeup", name: "Bella Freud – Glamorama Beauty Case", expected: 8, low: 1 },
-  { id: "T010", group: "Test & Play", cat: "Skincare", name: "Biodance – Caviar PDRN Eye Patches 30s", expected: 8, low: 1 },
-  { id: "T011", group: "Test & Play", cat: "Skincare", name: "Boots own brand – Collagen Cica Hydrogel Mask", expected: 8, low: 1 },
-  { id: "T012", group: "Test & Play", cat: "Makeup", name: "Boots own brand – Glossy Lips Festive Trio", expected: 8, low: 1 },
-  { id: "T013", group: "Test & Play", cat: "Skincare", name: "Boots own brand – Hyaluronic B5 Sheet Mask", expected: 8, low: 1 },
-  { id: "T014", group: "Test & Play", cat: "Skincare", name: "Boots own brand – Ingredients Cleansing Trio", expected: 8, low: 1 },
-  { id: "T015", group: "Test & Play", cat: "Skincare", name: "Boots own brand – Niacinamide Sheet Mask", expected: 8, low: 1 },
-  { id: "T016", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Habi K-Pop Defence Mode Sherbet", expected: 8, low: 1 },
-  { id: "T017", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Habi Seoul Glow Collagen Jelly", expected: 8, low: 1 },
-  { id: "T018", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Seoul Bloom Beauty Shot", expected: 8, low: 1 },
-  { id: "T019", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Seoul Bloom Collagen Melt", expected: 8, low: 1 },
-  { id: "T020", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Wellthy Skin Glow Creatine & Collagen 30 sachets", expected: 8, low: 1 },
-  { id: "T021", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Yongsan Chia & Prune Fibre Jelly", expected: 8, low: 1 },
-  { id: "T022", group: "Test & Play", cat: "Wellness", name: "Boots own brand – wellness – Yongsan Electrolyte & Botanical", expected: 8, low: 1 },
-  { id: "T023", group: "Test & Play", cat: "Skincare", name: "By Terry – Tea To Tan Face & Body 100ml", expected: 8, low: 1 },
-  { id: "T024", group: "Test & Play", cat: "Hair", name: "ByErim – Hair Oil 100ml", expected: 8, low: 1 },
-  { id: "T025", group: "Test & Play", cat: "Skincare", name: "Byoma – Hydrating Milky Toner 150ml", expected: 8, low: 1 },
-  { id: "T026", group: "Test & Play", cat: "Skincare", name: "Byoma – Milky Moisture Cleanser 175ml", expected: 8, low: 1 },
-  { id: "T027", group: "Test & Play", cat: "Skincare", name: "Byoma – Moisturising Rich Cream 50ml", expected: 8, low: 1 },
-  { id: "T028", group: "Test & Play", cat: "Hair", name: "Color Wow – Xtra Large Bombshell Volumizer 195ml", expected: 8, low: 1 },
-  { id: "T029", group: "Test & Play", cat: "Bath & body", name: "Daise – Body Mini Mist & Doll Charm", expected: 8, low: 1 },
-  { id: "T030", group: "Test & Play", cat: "Bath & body", name: "Daise – Body Mist Vanilla & Caramel", expected: 8, low: 1 },
-  { id: "T031", group: "Test & Play", cat: "Bath & body", name: "Daise – Jelly Soap Vanilla Glaze", expected: 8, low: 1 },
-  { id: "T032", group: "Test & Play", cat: "Bath & body", name: "Daise – Lip Balm Phone Pod Coconut", expected: 8, low: 1 },
-  { id: "T033", group: "Test & Play", cat: "Bath & body", name: "Daise – Spray & Deo Vanilla Glaze 120ml", expected: 8, low: 1 },
-  { id: "T034", group: "Test & Play", cat: "Hair", name: "Dyson – Airwrap Ceramic Pink", expected: 2, low: 0 },
-  { id: "T035", group: "Test & Play", cat: "Fragrance", name: "Estee Lauder – Glimmer EDP 30ml", expected: 8, low: 1 },
-  { id: "T036", group: "Test & Play", cat: "Skincare", name: "Fenty – Fenty Skin Quench Kit", expected: 8, low: 1 },
-  { id: "T037", group: "Test & Play", cat: "Makeup", name: "Fenty – Gloss Bomb Moonstone Mischief 9ml", expected: 8, low: 1 },
-  { id: "T038", group: "Test & Play", cat: "Bath & body", name: "Fizz & Mix – Frosted Fairy Ultimate Collection", expected: 8, low: 1 },
-  { id: "T039", group: "Test & Play", cat: "Bath & body", name: "Floral Street – Pink Magnolia Body Wash & Lotion Duo", expected: 8, low: 1 },
-  { id: "T040", group: "Test & Play", cat: "Makeup", name: "Flower Knows – Swan Ballet Palette 01 White Swan", expected: 8, low: 1 },
-  { id: "T041", group: "Test & Play", cat: "Makeup", name: "Huda Beauty – Easy Bake Loose Powder – 6 shades x 3", expected: 18, low: 3 },
-  { id: "T042", group: "Test & Play", cat: "Wellness", name: "Humantra – Apple & Blackcurrant Electrolyte 6 sachets", expected: 8, low: 1 },
-  { id: "T043", group: "Test & Play", cat: "Wellness", name: "Humantra – Christmas Variety Pack 12 sachets", expected: 8, low: 1 },
-  { id: "T044", group: "Test & Play", cat: "Fragrance", name: "Jo Malone – Jo Malone (product not stated)", expected: 8, low: 1 },
-  { id: "T045", group: "Test & Play", cat: "Skincare", name: "Kate Somerville – Goat Milk Moisturizing Cream 50ml", expected: 8, low: 1 },
-  { id: "T046", group: "Test & Play", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow 81", expected: 8, low: 1 },
-  { id: "T047", group: "Test & Play", cat: "Fragrance", name: "Kayali – Yum Vanilla Cupcake", expected: 8, low: 1 },
-  { id: "T048", group: "Test & Play", cat: "Hair", name: "Kerastase – K Gloss Absolue Oil 45ml", expected: 8, low: 1 },
-  { id: "T049", group: "Test & Play", cat: "Hair", name: "Kerastase – Nutritive 8H Magic Night Serum 90ml", expected: 8, low: 1 },
-  { id: "T050", group: "Test & Play", cat: "Bath & body", name: "Knock – Melt In Body Toner Caramelt 300ml", expected: 8, low: 1 },
-  { id: "T051", group: "Test & Play", cat: "Bath & body", name: "Kopari – Golden Aura Body Gelée 100ml", expected: 8, low: 1 },
-  { id: "T052", group: "Test & Play", cat: "Fragrance", name: "Kylie – Mood Stones Cashmere Muse EDP 50ml", expected: 8, low: 1 },
-  { id: "T053", group: "Test & Play", cat: "Makeup", name: "Kylie – Skin Tint Blurring Elixir 30ml", expected: 8, low: 1 },
-  { id: "T054", group: "Test & Play", cat: "Skincare", name: "L'Oreal Men – Expert Alive & Kicking", expected: 8, low: 1 },
-  { id: "T055", group: "Test & Play", cat: "Hair", name: "L'Oreal Professionnel – Metal Detox Mask 250ml", expected: 8, low: 1 },
-  { id: "T056", group: "Test & Play", cat: "Hair", name: "Living Proof – PhD Dry Shampoo Frosted Fig 198ml", expected: 8, low: 1 },
-  { id: "T057", group: "Test & Play", cat: "Skincare", name: "Liz Earle – Cleanse & Hydrate", expected: 8, low: 1 },
-  { id: "T058", group: "Test & Play", cat: "Hair", name: "Matrix – Food For Soft Shampoo & Conditioner", expected: 8, low: 1 },
-  { id: "T059", group: "Test & Play", cat: "Skincare", name: "Medicube – Kojic Acid Turmeric Brightening Gel Mask 4ea", expected: 8, low: 1 },
-  { id: "T060", group: "Test & Play", cat: "Makeup", name: "No7 – COS Shimmer & Glow", expected: 8, low: 1 },
-  { id: "T061", group: "Test & Play", cat: "Skincare", name: "No7 – Good Intent Glass Skin Trio", expected: 8, low: 1 },
-  { id: "T062", group: "Test & Play", cat: "Skincare", name: "No7 – No7 Set", expected: 8, low: 1 },
-  { id: "T063", group: "Test & Play", cat: "Skincare", name: "No7 – SKIN Skincare Discovery Collection", expected: 8, low: 1 },
-  { id: "T064", group: "Test & Play", cat: "Hair", name: "Olaplex – No.7 Bonding Oil 30ml", expected: 8, low: 1 },
-  { id: "T065", group: "Test & Play", cat: "Makeup", name: "One Size – On 'Til Dawn Setting Spray 46ml", expected: 8, low: 1 },
-  { id: "T066", group: "Test & Play", cat: "Hair", name: "OUAI – Detox Shampoo 300ml", expected: 8, low: 1 },
-  { id: "T067", group: "Test & Play", cat: "Hair", name: "OUAI – Get On Your Merry OUAI Kit", expected: 8, low: 1 },
-  { id: "T068", group: "Test & Play", cat: "Wellness", name: "Puresport – Gift Box L/XL", expected: 8, low: 1 },
-  { id: "T069", group: "Test & Play", cat: "Hair", name: "Redken – Extreme Lengths Longer Hair Duo", expected: 8, low: 1 },
-  { id: "T070", group: "Test & Play", cat: "Bath & body", name: "Rehab – Shower + Body Hot Cocoa Milk Set", expected: 8, low: 1 },
-  { id: "T071", group: "Test & Play", cat: "Skincare", name: "Shark – CryoGlow LED Mask Lilac", expected: 2, low: 0 },
-  { id: "T072", group: "Test & Play", cat: "Bath & body", name: "Soap & Glory – Vanilla-licious Mousse Body Butter", expected: 8, low: 1 },
-  { id: "T073", group: "Test & Play", cat: "Fragrance", name: "Sol de Janeiro – Cheirosa 62 Intense Perfume Mist 90ml", expected: 8, low: 1 },
-  { id: "T074", group: "Test & Play", cat: "Fragrance", name: "Squishmallows – Pink Possibilities EDP 100ml", expected: 8, low: 1 },
-  { id: "T075", group: "Test & Play", cat: "Bath & body", name: "Sweaty Betty – Bounce Back Kit", expected: 8, low: 1 },
-  { id: "T076", group: "Test & Play", cat: "Hair", name: "Tangle Teezer – Chrome Gold", expected: 8, low: 1 },
-  { id: "T077", group: "Test & Play", cat: "Hair", name: "Tangle Teezer – Halo White", expected: 8, low: 1 },
-  { id: "T078", group: "Test & Play", cat: "Makeup", name: "Too Faced – Better Than Sex Mascara Burgundy 8ml", expected: 8, low: 1 },
-  { id: "T079", group: "Test & Play", cat: "Makeup", name: "Too Faced – Peach Mist Setting Spray", expected: 8, low: 1 },
-  { id: "T080", group: "Test & Play", cat: "Makeup", name: "White Fox – Lip Oil Duo", expected: 8, low: 1 },
-  { id: "T081", group: "Test & Play", cat: "Makeup", name: "YSL (beauty) – YSL lipstick (shade not stated)", expected: 8, low: 1 },
+  { id: "G001", area: "SW", cat: "Skincare", name: "Anua – Mini PDRN Cream", planned: 300, received: 376, low: 75 },
+  { id: "G002", area: "SW", cat: "Skincare", name: "Anua – PDRN Lip Serum (decanted)", planned: 300, received: null, low: 60 },
+  { id: "G003", area: "TP", cat: "Skincare", name: "Anua – PDRN Lip Serum Duo", planned: 8, received: null, low: 1 },
+  { id: "G004", area: "TP", cat: "Skincare", name: "Beauty of Joseon – Ginseng Cleansing Oil", planned: 8, received: 8, low: 1 },
+  { id: "G005", area: "BOTH", cat: "Skincare", name: "Beauty of Joseon – Ginseng Essence Water 150ml", planned: 108, received: 88, low: 17 },
+  { id: "G006", area: "SW", cat: "Skincare", name: "Beauty of Joseon – Relief Sun Aqua-Fresh", planned: 100, received: 100, low: 20 },
+  { id: "G007", area: "SW", cat: "Skincare", name: "Beauty of Joseon – Relief Sun Rice + Niacinamide 50ml", planned: 100, received: 100, low: 20 },
+  { id: "G008", area: "SW", cat: "Skincare", name: "Beauty of Joseon – Relief Sun Rice + Probiotics", planned: 100, received: 100, low: 20 },
+  { id: "G009", area: "BOTH", cat: "Skincare", name: "Beauty of Joseon – Revive Eye Serum", planned: 108, received: 108, low: 21 },
+  { id: "G010", area: "TP", cat: "Skincare", name: "Beauty of Joseon – Revive Firming Moisturiser 60ml", planned: 8, received: 8, low: 1 },
+  { id: "G011", area: "BOTH", cat: "Skincare", name: "Beauty of Joseon – Revive Serum Ginseng + Snail Mucin 30ml", planned: 108, received: 100, low: 20 },
+  { id: "G012", area: "SW", cat: "Skincare", name: "Biodance – PDRN mask (single)", planned: 600, received: 110, low: 22 },
+  { id: "G013", area: "SW", cat: "Skincare", name: "Bioderma – Sensibio Foaming Gel 100ml", planned: 300, received: 350, low: 70 },
+  { id: "G014", area: "SW", cat: "Skincare", name: "Bioderma – Sensibio H2O Micellar 100ml", planned: 300, received: 300, low: 60 },
+  { id: "G015", area: "TP", cat: "Skincare", name: "Boots – Collagen Cica Hydrogel Mask", planned: 8, received: 8, low: 1 },
+  { id: "G016", area: "TP", cat: "Skincare", name: "Boots – Hyaluronic B5 Sheet Mask", planned: 8, received: 8, low: 1 },
+  { id: "G017", area: "TP", cat: "Skincare", name: "Boots – Ingredients Cleansing Trio", planned: 8, received: 20, low: 4 },
+  { id: "G018", area: "TP", cat: "Skincare", name: "Boots – Niacinamide Sheet Mask", planned: 8, received: 8, low: 1 },
+  { id: "G019", area: "TP", cat: "Skincare", name: "By Terry – Tea To Tan Face & Body 100ml", planned: 8, received: null, low: 1 },
+  { id: "G020", area: "SW", cat: "Skincare", name: "Byoma – Foamy Rice Cleanser 10ml", planned: 300, received: 300, low: 60 },
+  { id: "G021", area: "TP", cat: "Skincare", name: "Byoma – Hydrating Milky Toner 150ml", planned: 8, received: 3, low: 0 },
+  { id: "G022", area: "TP", cat: "Skincare", name: "Byoma – Milky Moisture Cleanser 175ml", planned: 8, received: 6, low: 1 },
+  { id: "G023", area: "SW", cat: "Skincare", name: "Byoma – Milky Moisture Cleanser 2ml sachet", planned: 300, received: 300, low: 60 },
+  { id: "G024", area: "TP", cat: "Skincare", name: "Byoma – Moisturising Rich Cream 50ml", planned: 8, received: 4, low: 0 },
+  { id: "G025", area: "EX", cat: "Skincare", name: "Dr Jart+ – Soothing Hydra Solution Pro", planned: null, received: 150, low: 30 },
+  { id: "G026", area: "TP", cat: "Skincare", name: "Fenty – Fenty Skin Quench Kit", planned: 8, received: 6, low: 1 },
+  { id: "G027", area: "EX", cat: "Skincare", name: "Habi – Pucker Up sleep mask", planned: null, received: 12, low: 2 },
+  { id: "G028", area: "TP", cat: "Skincare", name: "Kate Somerville – Goat Milk Moisturizing Cream 50ml", planned: 8, received: 8, low: 1 },
+  { id: "G029", area: "TP", cat: "Skincare", name: "L'Oreal Men – Expert Alive & Kicking", planned: 8, received: 12, low: 2 },
+  { id: "G030", area: "TP", cat: "Skincare", name: "Liz Earle – Cleanse & Hydrate", planned: 8, received: 8, low: 1 },
+  { id: "G031", area: "SW", cat: "Skincare", name: "Liz Earle – Eyebright 50ml", planned: 600, received: null, low: 120 },
+  { id: "G032", area: "EX", cat: "Skincare", name: "Liz Earle – Gentle Face Exfoliator", planned: null, received: 600, low: 120 },
+  { id: "G033", area: "SW", cat: "Skincare", name: "Medicube – Kojic Acid Gel single mask (mini)", planned: 300, received: null, low: 60 },
+  { id: "G034", area: "TP", cat: "Skincare", name: "Medicube – Kojic Acid Turmeric Brightening Gel Mask 4ea", planned: 8, received: 8, low: 1 },
+  { id: "G035", area: "SW", cat: "Skincare", name: "Medicube – Zero Pore Pad 2pc sachet", planned: 300, received: 300, low: 60 },
+  { id: "G036", area: "EX", cat: "Skincare", name: "No7 – Future Renew Collection", planned: null, received: 7, low: 1 },
+  { id: "G037", area: "SW", cat: "Skincare", name: "No7 – Good Intent Dream Drench Wrapping Mask 70ml", planned: 600, received: 600, low: 120 },
+  { id: "G038", area: "TP", cat: "Skincare", name: "No7 – Good Intent Glass Skin Trio", planned: 8, received: 8, low: 1 },
+  { id: "G039", area: "TP", cat: "Skincare", name: "No7 – No7 Set", planned: 8, received: null, low: 1 },
+  { id: "G040", area: "TP", cat: "Skincare", name: "No7 – SKIN Skincare Discovery Collection", planned: 8, received: null, low: 1 },
+  { id: "G041", area: "EX", cat: "Skincare", name: "No7 – You're My Favourite", planned: null, received: 9, low: 1 },
+  { id: "G042", area: "EX", cat: "Skincare", name: "Shark – CryoGlow LED Mask", planned: null, received: 2, low: 0 },
+  { id: "G043", area: "EX", cat: "Skincare", name: "Sol de Janeiro – Jelly balm 4g", planned: null, received: 108, low: 21 },
+  { id: "G044", area: "TP", cat: "Makeup", name: "Bella Freud – Glamorama Beauty Case", planned: 8, received: 12, low: 2 },
+  { id: "G045", area: "SW", cat: "Makeup", name: "Benefit – Benetint 2ml", planned: 400, received: 400, low: 80 },
+  { id: "G046", area: "TP", cat: "Makeup", name: "Benefit – Mascara & gift set", planned: 8, received: null, low: 1 },
+  { id: "G047", area: "TP", cat: "Makeup", name: "Bobbi Brown – Vitamin Enriched Face Base 50ml", planned: 8, received: null, low: 1 },
+  { id: "G048", area: "TP", cat: "Makeup", name: "Boots – Glossy Lips Festive Trio", planned: 8, received: 36, low: 7 },
+  { id: "G049", area: "EX", cat: "Makeup", name: "Clinique – Eyeshadow palette Black Honey", planned: null, received: 8, low: 1 },
+  { id: "G050", area: "TP", cat: "Makeup", name: "Fenty – Gloss Bomb Moonstone Mischief 9ml", planned: 8, received: null, low: 1 },
+  { id: "G051", area: "TP", cat: "Makeup", name: "Flower Knows – Swan Ballet Palette 01 White Swan", planned: 8, received: 8, low: 1 },
+  { id: "G052", area: "EX", cat: "Makeup", name: "Habi – Jelly gloss quartet", planned: null, received: 12, low: 2 },
+  { id: "G053", area: "SW", cat: "Makeup", name: "Huda Beauty – Easy Bake Cherry Blossom deluxe", planned: 300, received: 300, low: 60 },
+  { id: "G054", area: "TP", cat: "Makeup", name: "Huda Beauty – Easy Bake Loose Powder (7 shades x 3)", planned: 21, received: 21, low: 4 },
+  { id: "G055", area: "TP", cat: "Makeup", name: "Kylie – Skin Tint Blurring Elixir 30ml", planned: 8, received: null, low: 1 },
+  { id: "G056", area: "TP", cat: "Makeup", name: "MAC – Lustreglass Lip Tint Business Casual", planned: 8, received: null, low: 1 },
+  { id: "G057", area: "TP", cat: "Makeup", name: "MAC – Studio Radiance Skin Tint", planned: 18, received: null, low: 3 },
+  { id: "G058", area: "SW", cat: "Makeup", name: "NARS – Laguna bronzing stick (mini)", planned: 200, received: 192, low: 38 },
+  { id: "G059", area: "TP", cat: "Makeup", name: "NARS – Sculpting stick", planned: 8, received: 8, low: 1 },
+  { id: "G060", area: "EX", cat: "Makeup", name: "No7 – Artist makeup kit", planned: null, received: 6, low: 1 },
+  { id: "G061", area: "TP", cat: "Makeup", name: "No7 – COS Shimmer & Glow", planned: 8, received: null, low: 1 },
+  { id: "G062", area: "TP", cat: "Makeup", name: "One Size – On 'Til Dawn Setting Spray 46ml", planned: 8, received: 8, low: 1 },
+  { id: "G063", area: "SW", cat: "Makeup", name: "Real Techniques – Sponges", planned: 300, received: null, low: 60 },
+  { id: "G064", area: "SW", cat: "Makeup", name: "Tatti Lashes – Half Lash Hera", planned: 100, received: 100, low: 20 },
+  { id: "G065", area: "SW", cat: "Makeup", name: "Tatti Lashes – Half Lash Kika", planned: 100, received: 24, low: 4 },
+  { id: "G066", area: "SW", cat: "Makeup", name: "Tatti Lashes – Half Lash Tabitha", planned: 100, received: 100, low: 20 },
+  { id: "G067", area: "TP", cat: "Makeup", name: "Too Faced – Love Flush Blusher", planned: 18, received: null, low: 3 },
+  { id: "G068", area: "TP", cat: "Makeup", name: "Too Faced – Peach Mist Setting Spray", planned: 8, received: null, low: 1 },
+  { id: "G069", area: "TP", cat: "Makeup", name: "Too Faced – Peach Primer", planned: 8, received: null, low: 1 },
+  { id: "G070", area: "TP", cat: "Makeup", name: "White Fox – Lip Oil Duo", planned: 8, received: 12, low: 2 },
+  { id: "G071", area: "TP", cat: "Fragrance", name: "Balmain – Destin de Balmain", planned: 8, received: null, low: 1 },
+  { id: "G072", area: "SW", cat: "Fragrance", name: "Balmain – Fragrance samples", planned: 600, received: null, low: 120 },
+  { id: "G073", area: "SW", cat: "Fragrance", name: "Estee Lauder – Fragrance samples", planned: 600, received: null, low: 120 },
+  { id: "G074", area: "TP", cat: "Fragrance", name: "Estee Lauder – Glimmer EDP 30ml", planned: 8, received: null, low: 1 },
+  { id: "G075", area: "SW", cat: "Fragrance", name: "Huda Beauty – Easy Bake Intense EDP 1.5ml", planned: 300, received: 300, low: 60 },
+  { id: "G076", area: "TP", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow (full size)", planned: 8, received: 25, low: 5 },
+  { id: "G077", area: "SW", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow 1.5ml vials", planned: 300, received: null, low: 60 },
+  { id: "G078", area: "SW", cat: "Fragrance", name: "Kayali – Yum Boujee Marshmallow 5ml", planned: 300, received: 300, low: 60 },
+  { id: "G079", area: "TP", cat: "Fragrance", name: "Kayali – Yum Vanilla Cupcake (full size)", planned: 8, received: 25, low: 5 },
+  { id: "G080", area: "SW", cat: "Fragrance", name: "Kayali – Yum Vanilla Cupcake samples", planned: 600, received: null, low: 120 },
+  { id: "G081", area: "TP", cat: "Fragrance", name: "Kylie – Mood Stones Cashmere Muse EDP 50ml", planned: 8, received: null, low: 1 },
+  { id: "G082", area: "TP", cat: "Fragrance", name: "Sol de Janeiro – Cheirosa 62 Perfume Mist 90ml", planned: 8, received: 20, low: 4 },
+  { id: "G083", area: "SW", cat: "Fragrance", name: "Squishmallows – 1.5ml fragrance", planned: 300, received: null, low: 60 },
+  { id: "G084", area: "BOTH", cat: "Hair", name: "Color Wow – Money Masque 50ml", planned: null, received: 212, low: 42 },
+  { id: "G085", area: "SW", cat: "Hair", name: "Kerastase – All Soft Shampoo 75ml", planned: null, received: 312, low: 62 },
+  { id: "G086", area: "TP", cat: "Hair", name: "Kerastase – K Gloss Absolue Oil 45ml", planned: 8, received: 8, low: 1 },
+  { id: "G087", area: "TP", cat: "Hair", name: "OUAI – Detox Shampoo 300ml", planned: 8, received: 8, low: 1 },
+  { id: "G088", area: "SW", cat: "Hair", name: "OUAI – Detox Shampoo 30ml", planned: 300, received: 100, low: 20 },
+  { id: "G089", area: "TP", cat: "Hair", name: "OUAI – Get On Your Merry OUAI Kit", planned: 8, received: null, low: 1 },
+  { id: "G090", area: "TP", cat: "Hair", name: "OUAI – Leave In Conditioner St Barts 177ml", planned: 8, received: null, low: 1 },
+  { id: "G091", area: "SW", cat: "Hair", name: "OUAI – Medium Shampoo & Conditioner duo sample", planned: 300, received: null, low: 60 },
+  { id: "G092", area: "TP", cat: "Hair", name: "Tangle Teezer – Chrome Gold", planned: 8, received: 16, low: 3 },
+  { id: "G093", area: "TP", cat: "Hair", name: "Tangle Teezer – Halo White", planned: 8, received: 16, low: 3 },
+  { id: "G094", area: "SW", cat: "Hair", name: "Tangle Teezer – Mini – Salmon Pink & Apricot", planned: 300, received: 468, low: 93 },
+  { id: "G095", area: "TP", cat: "Bath & body", name: "Daise – Body Mini Mist & Doll Charm", planned: 8, received: 164, low: 32 },
+  { id: "G096", area: "TP", cat: "Bath & body", name: "Daise – Body Mist Vanilla & Caramel", planned: 8, received: 8, low: 1 },
+  { id: "G097", area: "TP", cat: "Bath & body", name: "Daise – Jelly Soap Vanilla Glaze", planned: 8, received: 6, low: 1 },
+  { id: "G098", area: "BOTH", cat: "Bath & body", name: "Daise – Lip Balm Phone Pod Coconut", planned: 308, received: 308, low: 61 },
+  { id: "G099", area: "SW", cat: "Bath & body", name: "Daise – Mini Mist", planned: 300, received: 144, low: 28 },
+  { id: "G100", area: "TP", cat: "Bath & body", name: "Daise – Spray & Deo Vanilla Glaze 120ml", planned: 8, received: 6, low: 1 },
+  { id: "G101", area: "TP", cat: "Bath & body", name: "Fizz & Mix – Frosted Fairy Ultimate Collection", planned: 8, received: 12, low: 2 },
+  { id: "G102", area: "EX", cat: "Bath & body", name: "Floral Street – Pink Magnolia Body Wash & Lotion Duo", planned: null, received: 12, low: 2 },
+  { id: "G103", area: "SW", cat: "Bath & body", name: "Knock – Melt In Body Toner Caramelt 300ml", planned: 600, received: 600, low: 120 },
+  { id: "G104", area: "TP", cat: "Bath & body", name: "Kopari – Golden Aura Body Gelée 100ml", planned: 8, received: 8, low: 1 },
+  { id: "G105", area: "SW", cat: "Bath & body", name: "Rehab – Body Milk sachet", planned: 300, received: 300, low: 60 },
+  { id: "G106", area: "SW", cat: "Bath & body", name: "Rehab – Retreat body oil (mini)", planned: 300, received: 300, low: 60 },
+  { id: "G107", area: "TP", cat: "Bath & body", name: "Rehab – Shower + Body Hot Cocoa Milk Set", planned: 8, received: 8, low: 1 },
+  { id: "G108", area: "SW", cat: "Bath & body", name: "Soap & Glory – Original Pink foam", planned: 300, received: null, low: 60 },
+  { id: "G109", area: "TP", cat: "Bath & body", name: "Soap & Glory – Vanilla-licious Mousse Body Butter", planned: 8, received: 300, low: 60 },
+  { id: "G110", area: "TP", cat: "Bath & body", name: "Sweaty Betty – Bounce Back Kit", planned: 8, received: 12, low: 2 },
+  { id: "G111", area: "SW", cat: "Wellness", name: "Absolute Collagen – Samples", planned: 600, received: 400, low: 80 },
+  { id: "G112", area: "EX", cat: "Wellness", name: "Absolute Collagen – Strawberry & Raspberry", planned: null, received: 2016, low: 403 },
+  { id: "G113", area: "EX", cat: "Wellness", name: "Boots – Loose wild collagen sachets", planned: null, received: 600, low: 120 },
+  { id: "G114", area: "EX", cat: "Wellness", name: "Boots – Rise Ritual box", planned: null, received: 8, low: 1 },
+  { id: "G115", area: "TP", cat: "Wellness", name: "Boots (Seoul Bloom) – High Strength Beauty Shot", planned: 8, received: 8, low: 1 },
+  { id: "G116", area: "TP", cat: "Wellness", name: "Boots (Seoul Bloom) – Triple Formula Collagen Melt", planned: 8, received: null, low: 1 },
+  { id: "G117", area: "BOTH", cat: "Wellness", name: "Boots (Wellthy) – Skin Glow Creatine & Collagen 30 sachets", planned: 608, received: 6, low: 1 },
+  { id: "G118", area: "TP", cat: "Wellness", name: "Boots (Yongsan) – Chia & Prune Fibre Jelly", planned: 8, received: 8, low: 1 },
+  { id: "G119", area: "TP", cat: "Wellness", name: "Boots (Yongsan) – Electrolyte & Botanical", planned: 8, received: 8, low: 1 },
+  { id: "G120", area: "TP", cat: "Wellness", name: "Habi – K-Pop Defence Mode Popping Sherbet", planned: 8, received: null, low: 1 },
+  { id: "G121", area: "EX", cat: "Wellness", name: "Habi – K-Pop Vitamin C", planned: null, received: 3, low: 0 },
+  { id: "G122", area: "EX", cat: "Wellness", name: "Habi – Nada Colada (boxes)", planned: null, received: 6, low: 1 },
+  { id: "G123", area: "BOTH", cat: "Wellness", name: "Habi – Seoul Glow Collagen Jelly", planned: 608, received: 16, low: 3 },
+  { id: "G124", area: "SW", cat: "Wellness", name: "Humantra – Electrolyte sachets, mixed flavours", planned: 600, received: null, low: 120 },
+  { id: "G125", area: "EX", cat: "Wellness", name: "Puresport – Electrolyte & bottle", planned: null, received: 8, low: 1 },
+  { id: "G126", area: "EX", cat: "Wellness", name: "Revive Collagen – Drink supplement Hyaluronic Acid / Aloe Vera", planned: null, received: 283, low: 56 },
+  { id: "G127", area: "EX", cat: "Wellness", name: "Revive Collagen – Menopause stick", planned: null, received: 208, low: 41 },
+  { id: "G128", area: "EX", cat: "Wellness", name: "Zooki – Collagen sachets", planned: null, received: 5, low: 1 },
+  { id: "G129", area: "EX", cat: "Wellness", name: "Zooki – Collagen sachets Mango & Peach", planned: null, received: 5, low: 1 },
+  { id: "G130", area: "EX", cat: "Wellness", name: "Zooki – Vitamin C sachets", planned: null, received: 3, low: 0 },
+  { id: "G131", area: "EX", cat: "Wellness", name: "Zooki – Vitamin D sachets", planned: null, received: 3, low: 0 },
+  { id: "G132", area: "SW", cat: "Vouchers & extras", name: "Boots Advantage Card – Discount vouchers", planned: 2000, received: null, low: 400 },
 ];
 // =======================
 
@@ -229,17 +242,22 @@ const store = {
 const hhmm = ts => new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dur = h => h < 1 ? Math.max(1, Math.round(h * 60)) + " min" : h.toFixed(1) + " hrs";
 
-let S = { name: store.get("name"), tab: "stock", group: GROUPS[0], slot: "", filter: "", draft: {}, open: {}, logs: [] };
-const GROUP_OF = {}; PRODUCTS.forEach(p => GROUP_OF[key(p)] = p.group);
+let S = { name: store.get("name"), tab: "stock", area: "ALL", slot: "", filter: "", draft: {}, open: {}, logs: [] };
 const todayAt = t => { const [h, m] = t.split(":"); return new Date().setHours(+h, +m, 0, 0); };
-// Which of today's counts are done for a section: { Opening: {ts, who}, ... }
-function doneToday(group) {
+const inArea = (p, a) => a === "ALL" || p.area === a || (p.area === "BOTH" && (a === "SW" || a === "TP"));
+// Which of today's counts are done: { Opening: {ts, who}, ... }
+function doneToday() {
   const midnight = new Date().setHours(0, 0, 0, 0), done = {};
-  for (const l of S.logs) if (l.type === "stock" && l.ts >= midnight && l.slot && GROUP_OF[l.product] === group && !done[l.slot]) done[l.slot] = l;
+  for (const l of S.logs) if (l.type === "stock" && l.ts >= midnight && l.slot && /^G\d{3} /.test(l.product) && !done[l.slot]) done[l.slot] = l;
   return done;
 }
-// Default count for a section: the first one not done yet today (or Closing if all done).
-const nextSlot = group => { const d = doneToday(group); return (COUNTS.find(c => !d[c.slot]) || COUNTS[COUNTS.length - 1]).slot; };
+// Default count: of those not done today, the latest that is within 2 hours of its due time; else the first not done.
+const nextSlot = () => {
+  const d = doneToday(), open = COUNTS.filter(c => !d[c.slot]);
+  if (!open.length) return COUNTS[COUNTS.length - 1].slot;
+  const near = open.filter(c => Date.now() >= todayAt(c.due) - 2 * H);
+  return (near.length ? near[near.length - 1] : open[0]).slot;
+};
 $("#ev").textContent = EVENT_NAME;
 document.querySelectorAll(".logo").forEach(i => {
   i.onerror = () => { i.style.display = "none"; i.nextElementSibling.style.display = "block"; };
@@ -291,7 +309,8 @@ function calc() {
   }
   const items = PRODUCTS.map(p => {
     const k = key(p), h = hist[k], g = givenAll[k] || [];
-    if (!h) return { p, today: givenToday[k] || 0 };
+    if (!h) return p.received === null ? { p, today: givenToday[k] || 0 }
+      : { p, base: true, est: p.received, rate: null, left: null, flag: p.received <= p.low, today: givenToday[k] || 0 };
     const counted = h[0];
     const est = Math.max(0, counted.qty - g.filter(x => x.ts > counted.ts).reduce((a, x) => a + x.qty, 0));
     let rate = rateFromChecks(h);
@@ -314,58 +333,56 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.tab =
 
 const MAX_LIST = 10;
 const more = (arr, f) => arr.slice(0, MAX_LIST).map(f).join(", ") + (arr.length > MAX_LIST ? ` and ${arr.length - MAX_LIST} more` : "");
-const exp = p => p.expected ? `Expected ${p.expected}` : "Expected TBC";
-const catsOf = group => CATS.filter(c => PRODUCTS.some(p => p.group === group && p.cat === c));
+const exp = p => p.planned ? `Planned ${p.planned}` : "Planned TBC";
+const tag = p => `<span class="tag">${esc(AREAS[p.area])}</span>`;
+const catsOf = a => CATS.filter(c => PRODUCTS.some(p => inArea(p, a) && p.cat === c));
+const areaChips = (attr, cur) => ["ALL", "SW", "TP", "EX"].map(a => {
+  const n = PRODUCTS.filter(p => inArea(p, a)).length;
+  return `<button class="seg sm${a === cur ? " on" : ""}" ${attr}="${a}">${a === "ALL" ? "All" : esc(AREAS[a])} (${n})</button>`;
+}).join("");
 
 function viewStatus() {
-  const { items, lastCheck, now } = calc();
-  const flagged = items.filter(i => i.flag);
-  let banners = "";
-  if (!lastCheck) banners += `<div class="banner none">No stock count yet. Use the Stock check tab.</div>`;
-  else banners += flagged.length
+  const { items, now } = calc();
+  const flagged = items.filter(i => i.flag), anyCount = items.some(i => i.counted);
+  let banners = flagged.length
     ? `<div class="banner bad">Van run needed (${flagged.length}): ${more(flagged, i => esc(i.p.name) + (i.left !== null ? " (~" + dur(i.left) + ")" : ""))}</div>`
     : `<div class="banner ok">Stock levels OK</div>`;
-  // today's counts per section
-  let today = "";
-  for (const g of GROUPS) {
-    const d = doneToday(g);
-    const missed = COUNTS.filter(c => !d[c.slot] && now > todayAt(c.due) + OVERDUE_MINS * 6e4);
-    if (missed.length) banners += `<div class="banner warn">${esc(g)}: ${missed.map(c => c.slot).join(" and ")} count overdue (due ${missed.map(c => c.due).join(", ")}).</div>`;
-    today += `<div class="row"><div><b>${esc(g)}</b>${COUNTS.map(c => `<small>${d[c.slot]
-      ? `✓ ${c.slot} done ${hhmm(d[c.slot].ts)}${d[c.slot].who ? " by " + esc(d[c.slot].who) : ""}`
-      : `○ ${c.slot} due ${c.due}`}</small>`).join("")}</div></div>`;
-  }
+  if (!anyCount) banners += `<div class="banner none">No count logged yet. Numbers below are from the ${RECEIVED_LABEL}.</div>`;
+  const d = doneToday();
+  const missed = COUNTS.filter(c => !d[c.slot] && now > todayAt(c.due) + OVERDUE_MINS * 6e4);
+  if (missed.length) banners += `<div class="banner warn">${missed.map(c => c.slot).join(" and ")} count overdue (due ${missed.map(c => c.due).join(", ")}).</div>`;
+  const today = COUNTS.map(c => `<small>${d[c.slot]
+    ? `✓ ${c.slot} done ${hhmm(d[c.slot].ts)}${d[c.slot].who ? " by " + esc(d[c.slot].who) : ""}`
+    : `○ ${c.slot} due ${c.due}`}</small>`).join("");
   const row = i => {
-    if (!i.counted) return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${i.p.id} · ${exp(i.p)} · No count yet</small></div><div class="big">–</div></div>`;
-    const runs = i.rate === null ? "Need another count to estimate"
-      : i.rate <= 0 ? "No movement"
-      : `Using ~${Math.round(i.rate)}/hr · runs out in ~${dur(i.left)} (around ${hhmm(now + i.left * H)})`;
-    return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${runs}</small><small>${i.p.id} · Counted ${i.counted.qty} at ${hhmm(i.counted.ts)}${i.counted.slot ? " (" + esc(i.counted.slot) + ")" : ""} · ${exp(i.p)}</small></div>
+    if (!i.counted && !i.base) return `<div class="row"><div><b>${esc(i.p.name)}</b><small>${tag(i.p)} ${exp(i.p)} · Not counted yet</small></div><div class="big">–</div></div>`;
+    const info = i.base ? `Received ${i.p.received} (${RECEIVED_LABEL}) · ${exp(i.p)}`
+      : `Counted ${i.counted.qty} at ${hhmm(i.counted.ts)}${i.counted.slot ? " (" + esc(i.counted.slot) + ")" : ""} · ${i.p.received !== null ? "Received " + i.p.received : exp(i.p)}`;
+    const runs = i.base ? "" : `<small>${i.rate === null ? "Need another count to estimate" : i.rate <= 0 ? "No movement"
+      : `Using ~${Math.round(i.rate)}/hr · runs out in ~${dur(i.left)} (around ${hhmm(now + i.left * H)})`}</small>`;
+    return `<div class="row"><div><b>${esc(i.p.name)}</b>${runs}<small>${tag(i.p)} ${info}</small></div>
       <div style="text-align:right"><div class="big">${i.est}</div><span class="chip ${i.flag ? "bad" : "ok"}">${i.flag ? "Restock" : "OK"}</span></div></div>`;
   };
-  const order = i => i.flag ? 0 : i.counted ? 1 : 2; // restock first, then counted, then not counted yet
-  const sections = GROUPS.map(g => {
-    const all = items.filter(i => i.p.group === g), n = all.filter(i => i.flag).length;
-    const cats = catsOf(g).map(c => {
-      const list = all.filter(i => i.p.cat === c).sort((x, y) => order(x) - order(y));
-      const r = list.filter(i => i.flag).length, k = "st:" + g + c, open = S.open[k] ?? r > 0;
-      return `<details data-k="${esc(k)}"${open ? " open" : ""}><summary><span>${esc(c)}</span><span class="cnt${r ? " bad" : ""}">${r ? r + " to restock" : list.length + " items"}</span></summary>${list.map(row).join("")}</details>`;
-    }).join("");
-    return `<div class="card"><h3>${esc(g)} – stock now (estimated)${n ? ` · ${n} to restock` : ""}</h3>${cats}</div>`;
+  const order = i => i.flag ? 0 : (i.counted || i.base) ? 1 : 2; // restock first, then counted, then not counted
+  const cats = CATS.map(c => {
+    const list = items.filter(i => i.p.cat === c).sort((x, y) => order(x) - order(y));
+    if (!list.length) return "";
+    const r = list.filter(i => i.flag).length, k = "st:" + c, open = S.open[k] ?? r > 0;
+    return `<details data-k="${esc(k)}"${open ? " open" : ""}><summary><span>${esc(c)}</span><span class="cnt${r ? " bad" : ""}">${r ? r + " to restock" : list.length + (list.length === 1 ? " item" : " items")}</span></summary>${list.map(row).join("")}</details>`;
   }).join("");
   const names = {}; PRODUCTS.forEach(p => names[key(p)] = p.name);
   const groups = [], seen = {};
   for (const l of S.logs) {
     const k = l.ts + l.type;
-    if (!seen[k]) { seen[k] = { ts: l.ts, type: l.type, slot: l.slot, who: l.who, note: l.note, sec: GROUP_OF[l.product], items: [] }; groups.push(seen[k]); }
+    if (!seen[k]) { seen[k] = { ts: l.ts, type: l.type, slot: l.slot, who: l.who, note: l.note, items: [] }; groups.push(seen[k]); }
     seen[k].items.push(l);
   }
-  const recent = groups.slice(0, 8).map(g => `<div class="row"><div><b>${esc(g.slot ? g.slot + " count" : "Stock check")}${g.sec ? " · " + esc(g.sec) : ""} · ${g.items.length} product${g.items.length === 1 ? "" : "s"}</b>
+  const recent = groups.slice(0, 8).map(g => `<div class="row"><div><b>${esc(g.slot ? g.slot + " count" : "Stock check")} · ${g.items.length} product${g.items.length === 1 ? "" : "s"}</b>
     <small>${more(g.items, i => i.qty + " " + esc(names[i.product] || i.product))}</small>${g.note ? `<small>Note: ${esc(g.note)}</small>` : ""}</div>
     <small style="text-align:right">${hhmm(g.ts)}<br>${esc(g.who || "")}</small></div>`).join("") || `<small>Nothing logged yet.</small>`;
   $("#app").innerHTML = `${banners}
-    <div class="card"><h3>Today's counts</h3>${today}</div>
-    ${sections}
+    <div class="card"><h3>Today's counts</h3><div class="row"><div>${today}</div></div></div>
+    <div class="card"><h3>Stock now (estimated)${flagged.length ? ` · ${flagged.length} to restock` : ""}</h3>${cats}</div>
     <div class="card"><h3>Recent activity</h3>${recent}</div>
     <button class="go" onclick="load()">Refresh</button>
     <button class="go alt" onclick="csv()">Download data (CSV)</button>`;
@@ -379,30 +396,32 @@ function rememberOpen() {
 
 function viewStock() {
   const { items } = calc();
-  if (!S.slot) S.slot = nextSlot(S.group);
-  const done = doneToday(S.group);
-  const tabs = GROUPS.map(g => `<button class="seg${g === S.group ? " on" : ""}" data-g="${esc(g)}">${esc(g)} (${PRODUCTS.filter(p => p.group === g).length})</button>`).join("");
-  const slots = COUNTS.map(c => `<button class="seg sm${c.slot === S.slot ? " on" : ""}" data-s="${esc(c.slot)}">${done[c.slot] ? "✓ " : ""}${esc(c.slot)}</button>`).join("");
-  $("#app").innerHTML = `<div class="segs">${tabs}</div>
-    <h3>Which count is this?</h3>
+  if (!S.slot) S.slot = nextSlot();
+  const done = doneToday();
+  const slots = COUNTS.map(c => `<button class="seg sm${c.slot === S.slot ? " on" : ""}" data-s="${esc(c.slot)}">${done[c.slot] ? "✓ " : ""}${esc(c.slot)} ${c.due}</button>`).join("");
+  $("#app").innerHTML = `<h3>Which count is this?</h3>
     <div class="segs">${slots}</div>
-    ${done[S.slot] ? `<div class="banner warn">${esc(S.slot)} count for ${esc(S.group)} was already saved at ${hhmm(done[S.slot].ts)}. Saving again adds a newer count.</div>` : ""}
+    ${done[S.slot] ? `<div class="banner warn">${esc(S.slot)} count was already saved at ${hhmm(done[S.slot].ts)}. Saving again adds a newer count.</div>` : ""}
+    <h3>Show</h3>
+    <div class="segs wrap">${areaChips("data-a", S.area)}</div>
     <input id="flt" type="text" placeholder="Search brand or product" value="${esc(S.filter)}">
-    <div class="card"><h3>${esc(S.group)} · ${esc(S.slot)} count. Open a category, count what is left. Leave blank to skip.</h3><div id="rows"></div></div>
+    <div class="card"><h3>${esc(S.slot)} count. Open a category, count what is left. Leave blank to skip.</h3><div id="rows"></div></div>
     <input id="note" type="text" placeholder="Note (optional), e.g. delivery arrived">
     <div class="msg" id="err"></div>
     <button class="go" id="save">Save ${esc(S.slot)} count</button>`;
   const filled = list => list.filter(i => (S.draft[key(PRODUCTS[i])] ?? "") !== "").length;
+  const inCat = c => PRODUCTS.map((p, i) => i).filter(i => PRODUCTS[i].cat === c && inArea(PRODUCTS[i], S.area));
   const drawRows = () => {
     const q = S.filter.trim().toLowerCase();
-    const html = catsOf(S.group).map(c => {
-      const idx = PRODUCTS.map((p, i) => i).filter(i => PRODUCTS[i].group === S.group && PRODUCTS[i].cat === c);
+    const html = catsOf(S.area).map(c => {
+      const idx = inCat(c);
       const shown = idx.filter(i => !q || (PRODUCTS[i].id + " " + PRODUCTS[i].name).toLowerCase().includes(q));
       if (!shown.length) return "";
-      const k = "sc:" + S.group + c, open = q ? true : !!S.open[k];
+      const k = "sc:" + c, open = q ? true : !!S.open[k];
       const rows = shown.map(i => {
-        const p = PRODUCTS[i], last = items[i].counted, d = S.draft[key(p)] ?? "";
-        return `<div class="row"><div><b>${esc(p.name)}</b><small>${p.id} · ${exp(p)}${last ? ` · Last ${last.qty} at ${hhmm(last.ts)}` : ""}</small></div>
+        const p = PRODUCTS[i], it = items[i], d = S.draft[key(p)] ?? "";
+        const last = it.counted ? `Last ${it.counted.qty} at ${hhmm(it.counted.ts)}` : it.base ? `Received ${p.received}` : "Not counted yet";
+        return `<div class="row"><div><b>${esc(p.name)}</b><small>${tag(p)} ${last}</small></div>
         <input class="num" type="number" inputmode="numeric" min="0" data-i="${i}" placeholder="–" value="${esc(d)}"></div>`;
       }).join("");
       return `<details data-k="${esc(k)}"${open ? " open" : ""}><summary><span>${esc(c)}</span><span class="cnt" data-c="${esc(c)}">${filled(idx)}/${idx.length} counted</span></summary>${rows}</details>`;
@@ -411,29 +430,28 @@ function viewStock() {
     document.querySelectorAll(".num").forEach(inp => inp.oninput = () => {
       const p = PRODUCTS[inp.dataset.i];
       S.draft[key(p)] = inp.value;
-      const idx = PRODUCTS.map((x, i) => i).filter(i => PRODUCTS[i].group === S.group && PRODUCTS[i].cat === p.cat);
-      const el = [...document.querySelectorAll(".cnt[data-c]")].find(e => e.dataset.c === p.cat);
+      const idx = inCat(p.cat), el = [...document.querySelectorAll(".cnt[data-c]")].find(e => e.dataset.c === p.cat);
       if (el) el.textContent = `${filled(idx)}/${idx.length} counted`;
     });
     if (!q) rememberOpen();
   };
   drawRows();
-  document.querySelectorAll(".seg[data-g]").forEach(b => b.onclick = () => { S.group = b.dataset.g; S.slot = ""; S.filter = ""; viewStock(); });
+  document.querySelectorAll(".seg[data-a]").forEach(b => b.onclick = () => { S.area = b.dataset.a; viewStock(); });
   document.querySelectorAll(".seg[data-s]").forEach(b => b.onclick = () => { S.slot = b.dataset.s; viewStock(); });
   $("#flt").oninput = e => { S.filter = e.target.value; drawRows(); };
   $("#save").onclick = async () => {
-    const inGroup = PRODUCTS.filter(p => p.group === S.group), items = {};
+    const items = {};
     let bad = false;
-    for (const p of inGroup) {
+    for (const p of PRODUCTS) {
       const v = S.draft[key(p)];
       if (v === undefined || v === "") continue;
       if (!(+v >= 0) || !Number.isInteger(+v)) bad = true; else items[key(p)] = +v;
     }
     if (bad) { $("#err").textContent = "Counts must be whole numbers, 0 or more."; return; }
-    const n = Object.keys(items).length, skipped = inGroup.length - n;
+    const n = Object.keys(items).length;
     if (!n) { $("#err").textContent = "Enter at least one count (0 if none left)."; return; }
-    if (skipped && !confirm(`${S.slot} count: ${skipped} of ${inGroup.length} ${S.group} products are blank and won't be updated. Save the ${n} you counted?`)) return;
-    if (await submit({ type: "stock", slot: S.slot, items, note: $("#note").value })) { inGroup.forEach(p => delete S.draft[key(p)]); S.slot = ""; }
+    if (!confirm(`Save ${n} of ${PRODUCTS.length} products as the ${S.slot} count? Products left blank keep their last number.`)) return;
+    if (await submit({ type: "stock", slot: S.slot, items, note: $("#note").value })) { S.draft = {}; S.slot = ""; }
   };
 }
 
@@ -448,7 +466,7 @@ async function submit(payload) {
 
 function csv() {
   const rows = [["time", "count", "who", "id", "product", "qty", "note"]].concat(S.logs.slice().reverse()
-    .map(l => [new Date(l.ts).toLocaleString("en-GB"), l.slot || l.type, l.who || "", ...(/^[ST]\d{3} /.test(l.product) ? [l.product.slice(0, 4), l.product.slice(5)] : ["", l.product]), l.qty, l.note || ""]));
+    .map(l => [new Date(l.ts).toLocaleString("en-GB"), l.slot || l.type, l.who || "", ...(/^[A-Z]\d{3} /.test(l.product) ? [l.product.slice(0, 4), l.product.slice(5)] : ["", l.product]), l.qty, l.note || ""]));
   const t = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([t], { type: "text/csv" }));
